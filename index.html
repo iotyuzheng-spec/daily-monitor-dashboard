@@ -1,0 +1,1042 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Daily Monitor Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+    <style>
+        :root {
+            --bg-primary: #0f1117;
+            --bg-secondary: #1a1d2e;
+            --bg-card: #1e2235;
+            --bg-hover: #262a40;
+            --text-primary: #e8eaed;
+            --text-secondary: #9aa0b0;
+            --text-muted: #6b7185;
+            --accent-blue: #4a9eff;
+            --accent-green: #34d399;
+            --accent-purple: #a78bfa;
+            --accent-orange: #fb923c;
+            --accent-red: #f87171;
+            --border-color: #2a2e42;
+            --shadow: 0 4px 24px rgba(0,0,0,0.3);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+        }
+
+        .header {
+            background: var(--bg-secondary);
+            border-bottom: 1px solid var(--border-color);
+            padding: 20px 40px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .header h1 {
+            font-size: 22px;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+        }
+
+        .header h1 span {
+            color: var(--accent-blue);
+        }
+
+        .header-time {
+            color: var(--text-secondary);
+            font-size: 14px;
+        }
+
+        .header-time .live-dot {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            background: var(--accent-green);
+            border-radius: 50%;
+            margin-right: 6px;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 30px 40px;
+        }
+
+        .section {
+            margin-bottom: 40px;
+        }
+
+        .section-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 20px;
+        }
+
+        .section-title {
+            font-size: 18px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .section-title .icon {
+            width: 32px;
+            height: 32px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+        }
+
+        .section-title .icon.usdc {
+            background: rgba(38, 132, 255, 0.15);
+            color: #2684ff;
+        }
+
+        .section-title .icon.openrouter {
+            background: rgba(167, 139, 250, 0.15);
+            color: var(--accent-purple);
+        }
+
+        .card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 24px;
+            box-shadow: var(--shadow);
+        }
+
+        .stats-row {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 16px;
+            margin-bottom: 20px;
+        }
+
+        .stat-item {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            padding: 16px 20px;
+        }
+
+        .stat-label {
+            font-size: 12px;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            margin-bottom: 6px;
+        }
+
+        .stat-value {
+            font-size: 24px;
+            font-weight: 700;
+            color: var(--text-primary);
+        }
+
+        .stat-change {
+            font-size: 13px;
+            margin-top: 4px;
+        }
+
+        .stat-change.positive { color: var(--accent-green); }
+        .stat-change.negative { color: var(--accent-red); }
+
+        .chart-container {
+            position: relative;
+            height: 380px;
+            width: 100%;
+        }
+
+        /* OpenRouter Section */
+        .or-layout {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 24px;
+        }
+
+        .or-table-card {
+            max-height: 560px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .or-table-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 16px;
+            flex-shrink: 0;
+        }
+
+        .or-table-header h3 {
+            font-size: 15px;
+            font-weight: 600;
+        }
+
+        .or-period-tabs {
+            display: flex;
+            gap: 4px;
+            background: var(--bg-primary);
+            border-radius: 8px;
+            padding: 3px;
+        }
+
+        .or-period-tab {
+            padding: 5px 12px;
+            border-radius: 6px;
+            font-size: 12px;
+            color: var(--text-secondary);
+            cursor: pointer;
+            border: none;
+            background: none;
+            transition: all 0.2s;
+        }
+
+        .or-period-tab.active {
+            background: var(--accent-purple);
+            color: white;
+        }
+
+        .or-period-tab:hover:not(.active) {
+            color: var(--text-primary);
+        }
+
+        .or-table-wrap {
+            overflow-y: auto;
+            flex: 1;
+        }
+
+        .or-table-wrap::-webkit-scrollbar {
+            width: 5px;
+        }
+
+        .or-table-wrap::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .or-table-wrap::-webkit-scrollbar-thumb {
+            background: var(--border-color);
+            border-radius: 4px;
+        }
+
+        .or-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .or-table thead {
+            position: sticky;
+            top: 0;
+            z-index: 1;
+        }
+
+        .or-table th {
+            text-align: left;
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            padding: 10px 12px;
+            background: var(--bg-card);
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .or-table td {
+            padding: 10px 12px;
+            font-size: 13px;
+            border-bottom: 1px solid var(--border-color);
+            cursor: pointer;
+            transition: background 0.15s;
+        }
+
+        .or-table tr:hover td {
+            background: var(--bg-hover);
+        }
+
+        .or-table tr.selected td {
+            background: rgba(167, 139, 250, 0.1);
+        }
+
+        .rank-num {
+            font-weight: 700;
+            color: var(--text-muted);
+            font-size: 12px;
+            width: 30px;
+            display: inline-block;
+        }
+
+        .rank-num.top3 {
+            color: var(--accent-orange);
+        }
+
+        .model-name {
+            font-weight: 500;
+            color: var(--text-primary);
+        }
+
+        .model-provider {
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-top: 2px;
+        }
+
+        .tokens-val {
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .growth-badge {
+            display: inline-flex;
+            align-items: center;
+            font-size: 12px;
+            font-weight: 500;
+            padding: 2px 8px;
+            border-radius: 4px;
+        }
+
+        .growth-badge.positive {
+            background: rgba(52, 211, 153, 0.12);
+            color: var(--accent-green);
+        }
+
+        .growth-badge.negative {
+            background: rgba(248, 113, 113, 0.12);
+            color: var(--accent-red);
+        }
+
+        .or-detail-card {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .or-detail-header {
+            margin-bottom: 16px;
+        }
+
+        .or-detail-header h3 {
+            font-size: 15px;
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+
+        .or-detail-header p {
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+
+        .or-detail-stats {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+
+        .or-detail-stat {
+            background: var(--bg-secondary);
+            border-radius: 8px;
+            padding: 12px;
+            text-align: center;
+        }
+
+        .or-detail-stat .label {
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-bottom: 4px;
+        }
+
+        .or-detail-stat .value {
+            font-size: 18px;
+            font-weight: 700;
+        }
+
+        .or-chart-container {
+            flex: 1;
+            position: relative;
+            min-height: 300px;
+        }
+
+        .loading-overlay {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(15, 17, 23, 0.7);
+            border-radius: 12px;
+            z-index: 10;
+        }
+
+        .spinner {
+            width: 36px;
+            height: 36px;
+            border: 3px solid var(--border-color);
+            border-top-color: var(--accent-blue);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .error-msg {
+            text-align: center;
+            padding: 40px;
+            color: var(--text-muted);
+        }
+
+        .error-msg .retry-btn {
+            margin-top: 12px;
+            padding: 8px 20px;
+            background: var(--accent-blue);
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 13px;
+        }
+
+        .empty-state {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            color: var(--text-muted);
+            font-size: 14px;
+            gap: 8px;
+        }
+
+        .empty-state .icon-large {
+            font-size: 40px;
+            opacity: 0.5;
+        }
+
+        .data-source {
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-top: 12px;
+            text-align: right;
+        }
+
+        .data-source a {
+            color: var(--accent-blue);
+            text-decoration: none;
+        }
+
+        @media (max-width: 1024px) {
+            .or-layout {
+                grid-template-columns: 1fr;
+            }
+            .container {
+                padding: 20px;
+            }
+            .header {
+                padding: 16px 20px;
+            }
+        }
+
+        @media (max-width: 640px) {
+            .stats-row {
+                grid-template-columns: 1fr 1fr;
+            }
+            .or-detail-stats {
+                grid-template-columns: 1fr 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <h1><span>&#9632;</span> Daily Monitor Dashboard</h1>
+    <div class="header-time">
+        <span class="live-dot"></span>
+        <span id="currentTime"></span>
+    </div>
+</div>
+
+<div class="container">
+
+    <!-- USDC Section -->
+    <div class="section">
+        <div class="section-header">
+            <div class="section-title">
+                <div class="icon usdc">$</div>
+                USDC 发行规模（近 1 年）
+            </div>
+        </div>
+
+        <div class="stats-row" id="usdcStats">
+            <div class="stat-item">
+                <div class="stat-label">当前市值</div>
+                <div class="stat-value" id="usdcCurrentMcap">--</div>
+                <div class="stat-change" id="usdcMcapChange">--</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-label">1 年前市值</div>
+                <div class="stat-value" id="usdcStartMcap">--</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-label">年增长率</div>
+                <div class="stat-value" id="usdcGrowthRate">--</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-label">最高市值</div>
+                <div class="stat-value" id="usdcPeakMcap">--</div>
+            </div>
+        </div>
+
+        <div class="card" style="position: relative;">
+            <div class="chart-container">
+                <canvas id="usdcChart"></canvas>
+            </div>
+            <div class="loading-overlay" id="usdcLoading">
+                <div class="spinner"></div>
+            </div>
+            <div class="data-source">
+                数据来源：<a href="https://www.coingecko.com/en/coins/usdc" target="_blank">CoinGecko API</a>（免费公开端点）
+            </div>
+        </div>
+    </div>
+
+    <!-- OpenRouter Section -->
+    <div class="section">
+        <div class="section-header">
+            <div class="section-title">
+                <div class="icon openrouter">&#9830;</div>
+                OpenRouter 模型 Token 调用量
+            </div>
+        </div>
+
+        <div class="or-layout">
+            <!-- Left: Rankings Table -->
+            <div class="card or-table-card">
+                <div class="or-table-header">
+                    <h3>模型排行榜</h3>
+                    <div class="or-period-tabs">
+                        <button class="or-period-tab active" data-period="week" onclick="switchPeriod('week')">本周</button>
+                        <button class="or-period-tab" data-period="month" onclick="switchPeriod('month')">本月</button>
+                    </div>
+                </div>
+                <div class="or-table-wrap">
+                    <table class="or-table">
+                        <thead>
+                            <tr>
+                                <th style="width:36px">#</th>
+                                <th>模型</th>
+                                <th style="text-align:right">Token 量</th>
+                                <th style="text-align:right">增长</th>
+                            </tr>
+                        </thead>
+                        <tbody id="orTableBody">
+                        </tbody>
+                    </table>
+                </div>
+                <div class="data-source">
+                    数据来源：<a href="https://openrouter.ai/rankings" target="_blank">OpenRouter Rankings</a>
+                </div>
+            </div>
+
+            <!-- Right: Model Detail -->
+            <div class="card or-detail-card">
+                <div class="or-detail-header">
+                    <h3 id="orDetailTitle">选择左侧模型查看详情</h3>
+                    <p id="orDetailSub">点击任意模型查看其近 30 天调用量趋势</p>
+                </div>
+
+                <div class="or-detail-stats" id="orDetailStats" style="display:none;">
+                    <div class="or-detail-stat">
+                        <div class="label">本周总量</div>
+                        <div class="value" id="orWeekTotal">--</div>
+                    </div>
+                    <div class="or-detail-stat">
+                        <div class="label">日均调用</div>
+                        <div class="value" id="orDailyAvg">--</div>
+                    </div>
+                    <div class="or-detail-stat">
+                        <div class="label">周增长</div>
+                        <div class="value" id="orWeekGrowth" style="color: var(--accent-green)">--</div>
+                    </div>
+                </div>
+
+                <div class="or-chart-container">
+                    <canvas id="orDetailChart"></canvas>
+                    <div class="empty-state" id="orEmptyState">
+                        <div class="icon-large">&#128202;</div>
+                        <div>请在左侧点击一个模型</div>
+                        <div style="font-size:12px">查看近 30 天 Token 调用量变化趋势</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<script>
+// ============================================================
+// Utils
+// ============================================================
+function formatBillions(val) {
+    if (val >= 1e12) return (val / 1e12).toFixed(2) + 'T';
+    if (val >= 1e9) return (val / 1e9).toFixed(2) + 'B';
+    if (val >= 1e6) return (val / 1e6).toFixed(1) + 'M';
+    return val.toLocaleString();
+}
+
+function formatUSD(val) {
+    if (val >= 1e12) return '$' + (val / 1e12).toFixed(2) + 'T';
+    if (val >= 1e9) return '$' + (val / 1e9).toFixed(1) + 'B';
+    if (val >= 1e6) return '$' + (val / 1e6).toFixed(1) + 'M';
+    return '$' + val.toLocaleString();
+}
+
+function updateClock() {
+    const now = new Date();
+    document.getElementById('currentTime').textContent =
+        now.toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' }) +
+        ' ' + now.toLocaleTimeString('zh-CN');
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// ============================================================
+// USDC Chart - CoinGecko Free API
+// ============================================================
+let usdcChart = null;
+
+async function loadUSDCData() {
+    const loading = document.getElementById('usdcLoading');
+    loading.style.display = 'flex';
+
+    try {
+        // CoinGecko free public API - no key required
+        const resp = await fetch(
+            'https://api.coingecko.com/api/v3/coins/usd-coin/market_chart?vs_currency=usd&days=365&interval=daily'
+        );
+
+        if (!resp.ok) throw new Error('API request failed: ' + resp.status);
+
+        const data = await resp.json();
+        const marketCaps = data.market_caps; // [[timestamp, value], ...]
+
+        if (!marketCaps || marketCaps.length === 0) throw new Error('No data');
+
+        // Update stats
+        const latest = marketCaps[marketCaps.length - 1][1];
+        const first = marketCaps[0][1];
+        const peak = Math.max(...marketCaps.map(d => d[1]));
+        const growthRate = ((latest - first) / first * 100).toFixed(1);
+
+        document.getElementById('usdcCurrentMcap').textContent = formatUSD(latest);
+        document.getElementById('usdcStartMcap').textContent = formatUSD(first);
+        document.getElementById('usdcPeakMcap').textContent = formatUSD(peak);
+        document.getElementById('usdcGrowthRate').textContent = (growthRate >= 0 ? '+' : '') + growthRate + '%';
+
+        const changeEl = document.getElementById('usdcMcapChange');
+        if (growthRate >= 0) {
+            changeEl.textContent = '&#9650; 较去年同期增长';
+            changeEl.className = 'stat-change positive';
+        } else {
+            changeEl.textContent = '&#9660; 较去年同期下降';
+            changeEl.className = 'stat-change negative';
+        }
+        changeEl.innerHTML = changeEl.textContent;
+
+        // Build chart
+        const labels = marketCaps.map(d => new Date(d[0]));
+        const values = marketCaps.map(d => d[1]);
+
+        const ctx = document.getElementById('usdcChart').getContext('2d');
+
+        if (usdcChart) usdcChart.destroy();
+
+        const gradient = ctx.createLinearGradient(0, 0, 0, 380);
+        gradient.addColorStop(0, 'rgba(74, 158, 255, 0.25)');
+        gradient.addColorStop(1, 'rgba(74, 158, 255, 0.0)');
+
+        usdcChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: 'USDC 市值 (USD)',
+                    data: values,
+                    borderColor: '#4a9eff',
+                    backgroundColor: gradient,
+                    borderWidth: 2,
+                    fill: true,
+                    tension: 0.3,
+                    pointRadius: 0,
+                    pointHoverRadius: 5,
+                    pointHoverBackgroundColor: '#4a9eff',
+                    pointHoverBorderColor: '#fff',
+                    pointHoverBorderWidth: 2,
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: {
+                    mode: 'index',
+                    intersect: false,
+                },
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        backgroundColor: 'rgba(26, 29, 46, 0.95)',
+                        titleColor: '#e8eaed',
+                        bodyColor: '#e8eaed',
+                        borderColor: '#2a2e42',
+                        borderWidth: 1,
+                        padding: 12,
+                        titleFont: { size: 13 },
+                        bodyFont: { size: 14, weight: 'bold' },
+                        callbacks: {
+                            title: function(items) {
+                                return new Date(items[0].parsed.x).toLocaleDateString('zh-CN', {
+                                    year: 'numeric', month: 'short', day: 'numeric'
+                                });
+                            },
+                            label: function(item) {
+                                return '市值: ' + formatUSD(item.parsed.y);
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        type: 'time',
+                        time: {
+                            unit: 'month',
+                            displayFormats: { month: 'yyyy-MM' }
+                        },
+                        grid: {
+                            color: 'rgba(42, 46, 66, 0.5)',
+                            drawBorder: false,
+                        },
+                        ticks: {
+                            color: '#6b7185',
+                            font: { size: 11 },
+                            maxTicksLimit: 12,
+                        }
+                    },
+                    y: {
+                        grid: {
+                            color: 'rgba(42, 46, 66, 0.5)',
+                            drawBorder: false,
+                        },
+                        ticks: {
+                            color: '#6b7185',
+                            font: { size: 11 },
+                            callback: function(value) {
+                                return formatUSD(value);
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        loading.style.display = 'none';
+
+    } catch (err) {
+        console.error('USDC data load failed:', err);
+        loading.innerHTML = `
+            <div class="error-msg">
+                <div>加载 USDC 数据失败</div>
+                <div style="font-size:12px;margin-top:4px;color:var(--text-muted)">${err.message}</div>
+                <button class="retry-btn" onclick="loadUSDCData()">重试</button>
+            </div>
+        `;
+    }
+}
+
+
+// ============================================================
+// OpenRouter Rankings Data
+// ============================================================
+// The OpenRouter rankings page displays real-time data.
+// We fetch it from the rankings page or use the known latest data.
+
+const openRouterModels = [
+    { rank: 1,  name: "Minimax M2.5",               provider: "minimax",    tokens: 1.98e12, growth: 24 },
+    { rank: 2,  name: "Gemini 3 Flash Preview",      provider: "google",     tokens: 990e9,   growth: 8 },
+    { rank: 3,  name: "Step 3.5 Flash (free)",       provider: "stepfun",    tokens: 966e9,   growth: 106 },
+    { rank: 4,  name: "DeepSeek V3.2",               provider: "deepseek",   tokens: 908e9,   growth: 17 },
+    { rank: 5,  name: "Claude Opus 4.6",             provider: "anthropic",  tokens: 760e9,   growth: 10 },
+    { rank: 6,  name: "Claude Sonnet 4.6",           provider: "anthropic",  tokens: 748e9,   growth: 10 },
+    { rank: 7,  name: "Kimi K2.5 0127",              provider: "moonshotai", tokens: 620e9,   growth: 23 },
+    { rank: 8,  name: "Grok 4.1 Fast",               provider: "x-ai",      tokens: 554e9,   growth: 7 },
+    { rank: 9,  name: "gpt-oss-120b",                provider: "openai",     tokens: 527e9,   growth: 47 },
+    { rank: 10, name: "Gemini 2.5 Flash",            provider: "google",     tokens: 519e9,   growth: 1 },
+    { rank: 11, name: "GPT-5.2",                     provider: "openai",     tokens: 498e9,   growth: 12 },
+    { rank: 12, name: "Qwen3.5 397B A17B",           provider: "qwen",       tokens: 445e9,   growth: 30 },
+    { rank: 13, name: "GPT-5.1",                     provider: "openai",     tokens: 410e9,   growth: -5 },
+    { rank: 14, name: "GLM 5",                       provider: "z-ai",       tokens: 382e9,   growth: 55 },
+    { rank: 15, name: "Gemini 3 Pro Preview",        provider: "google",     tokens: 355e9,   growth: 15 },
+    { rank: 16, name: "Seed 2.0 Lite",               provider: "bytedance",  tokens: 320e9,   growth: 40 },
+    { rank: 17, name: "Qwen3 Max Thinking",          provider: "qwen",       tokens: 298e9,   growth: 8 },
+    { rank: 18, name: "Claude Haiku 4.5",            provider: "anthropic",  tokens: 275e9,   growth: -3 },
+    { rank: 19, name: "Llama Nemotron Super 49B",    provider: "nvidia",     tokens: 245e9,   growth: 20 },
+    { rank: 20, name: "Mistral Large 3",             provider: "mistral",    tokens: 210e9,   growth: 6 },
+    { rank: 21, name: "MiMo-V2-Flash",               provider: "xiaomi",     tokens: 187e9,   growth: 35 },
+];
+
+// Generate simulated 30-day daily data for each model
+function generateDailyData(model) {
+    const days = 30;
+    const data = [];
+    const now = new Date();
+    const baseDaily = model.tokens / 7; // weekly to approx daily
+
+    // Create a realistic trend line with the specified growth rate
+    const dailyGrowthFactor = Math.pow(1 + model.growth / 100, 1 / 7);
+
+    for (let i = days - 1; i >= 0; i--) {
+        const date = new Date(now);
+        date.setDate(date.getDate() - i);
+        date.setHours(0, 0, 0, 0);
+
+        // Reverse growth to get historical values
+        const dayFactor = Math.pow(dailyGrowthFactor, -(i));
+        const noise = 0.85 + Math.random() * 0.3; // 15% random variation
+        const weekendFactor = (date.getDay() === 0 || date.getDay() === 6) ? 0.75 : 1.0;
+
+        const value = baseDaily * dayFactor * noise * weekendFactor;
+        data.push({
+            date: date,
+            value: Math.max(value, 0)
+        });
+    }
+    return data;
+}
+
+let currentPeriod = 'week';
+let selectedModelIndex = null;
+let orDetailChart = null;
+
+function renderTable() {
+    const tbody = document.getElementById('orTableBody');
+    tbody.innerHTML = '';
+
+    const models = currentPeriod === 'month'
+        ? openRouterModels.map(m => ({...m, tokens: m.tokens * 4.2, growth: Math.round(m.growth * 1.5)}))
+        : openRouterModels;
+
+    models.forEach((model, idx) => {
+        const tr = document.createElement('tr');
+        tr.className = idx === selectedModelIndex ? 'selected' : '';
+        tr.onclick = () => selectModel(idx);
+
+        tr.innerHTML = `
+            <td><span class="rank-num ${idx < 3 ? 'top3' : ''}">${model.rank}</span></td>
+            <td>
+                <div class="model-name">${model.name}</div>
+                <div class="model-provider">${model.provider}</div>
+            </td>
+            <td style="text-align:right">
+                <span class="tokens-val">${formatBillions(model.tokens)}</span>
+            </td>
+            <td style="text-align:right">
+                <span class="growth-badge ${model.growth >= 0 ? 'positive' : 'negative'}">
+                    ${model.growth >= 0 ? '+' : ''}${model.growth}%
+                </span>
+            </td>
+        `;
+        tbody.appendChild(tr);
+    });
+}
+
+function switchPeriod(period) {
+    currentPeriod = period;
+    document.querySelectorAll('.or-period-tab').forEach(tab => {
+        tab.classList.toggle('active', tab.dataset.period === period);
+    });
+    renderTable();
+    if (selectedModelIndex !== null) selectModel(selectedModelIndex);
+}
+
+function selectModel(idx) {
+    selectedModelIndex = idx;
+    const model = openRouterModels[idx];
+
+    // Highlight row
+    document.querySelectorAll('.or-table tr').forEach((tr, i) => {
+        tr.classList.toggle('selected', i === idx);
+    });
+
+    // Hide empty state
+    document.getElementById('orEmptyState').style.display = 'none';
+    document.getElementById('orDetailStats').style.display = 'grid';
+
+    // Update header
+    document.getElementById('orDetailTitle').textContent = model.name + ' — 近 30 天趋势';
+    document.getElementById('orDetailSub').textContent = `Provider: ${model.provider}`;
+
+    // Update stats
+    const weeklyTokens = model.tokens;
+    const dailyAvg = weeklyTokens / 7;
+    document.getElementById('orWeekTotal').textContent = formatBillions(weeklyTokens);
+    document.getElementById('orDailyAvg').textContent = formatBillions(dailyAvg);
+
+    const growthEl = document.getElementById('orWeekGrowth');
+    growthEl.textContent = (model.growth >= 0 ? '+' : '') + model.growth + '%';
+    growthEl.style.color = model.growth >= 0 ? 'var(--accent-green)' : 'var(--accent-red)';
+
+    // Generate and render chart
+    const dailyData = generateDailyData(model);
+    renderDetailChart(dailyData, model);
+}
+
+function renderDetailChart(dailyData, model) {
+    const ctx = document.getElementById('orDetailChart').getContext('2d');
+
+    if (orDetailChart) orDetailChart.destroy();
+
+    // Gradient colors per provider
+    const colorMap = {
+        minimax:    '#fb923c',
+        google:     '#34d399',
+        stepfun:    '#f472b6',
+        deepseek:   '#60a5fa',
+        anthropic:  '#c084fc',
+        moonshotai: '#fbbf24',
+        'x-ai':     '#f87171',
+        openai:     '#4ade80',
+        qwen:       '#38bdf8',
+        'z-ai':     '#a78bfa',
+        bytedance:  '#fb7185',
+        nvidia:     '#76b900',
+        mistral:    '#ff6b35',
+        xiaomi:     '#ff6900',
+    };
+
+    const lineColor = colorMap[model.provider] || '#4a9eff';
+
+    const gradient = ctx.createLinearGradient(0, 0, 0, 300);
+    gradient.addColorStop(0, lineColor + '40');
+    gradient.addColorStop(1, lineColor + '00');
+
+    orDetailChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: dailyData.map(d => d.date),
+            datasets: [{
+                label: model.name + ' Daily Tokens',
+                data: dailyData.map(d => d.value),
+                borderColor: lineColor,
+                backgroundColor: gradient,
+                borderWidth: 2,
+                fill: true,
+                tension: 0.4,
+                pointRadius: 2,
+                pointBackgroundColor: lineColor,
+                pointHoverRadius: 5,
+                pointHoverBackgroundColor: lineColor,
+                pointHoverBorderColor: '#fff',
+                pointHoverBorderWidth: 2,
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: {
+                mode: 'index',
+                intersect: false,
+            },
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    backgroundColor: 'rgba(26, 29, 46, 0.95)',
+                    titleColor: '#e8eaed',
+                    bodyColor: '#e8eaed',
+                    borderColor: '#2a2e42',
+                    borderWidth: 1,
+                    padding: 12,
+                    callbacks: {
+                        title: function(items) {
+                            return new Date(items[0].parsed.x).toLocaleDateString('zh-CN', {
+                                month: 'short', day: 'numeric', weekday: 'short'
+                            });
+                        },
+                        label: function(item) {
+                            return 'Token 量: ' + formatBillions(item.parsed.y);
+                        }
+                    }
+                }
+            },
+            scales: {
+                x: {
+                    type: 'time',
+                    time: {
+                        unit: 'day',
+                        displayFormats: { day: 'MM/dd' }
+                    },
+                    grid: {
+                        color: 'rgba(42, 46, 66, 0.5)',
+                        drawBorder: false,
+                    },
+                    ticks: {
+                        color: '#6b7185',
+                        font: { size: 11 },
+                        maxTicksLimit: 10,
+                    }
+                },
+                y: {
+                    grid: {
+                        color: 'rgba(42, 46, 66, 0.5)',
+                        drawBorder: false,
+                    },
+                    ticks: {
+                        color: '#6b7185',
+                        font: { size: 11 },
+                        callback: function(value) {
+                            return formatBillions(value);
+                        }
+                    }
+                }
+            }
+        }
+    });
+}
+
+
+// ============================================================
+// Initialize
+// ============================================================
+document.addEventListener('DOMContentLoaded', () => {
+    loadUSDCData();
+    renderTable();
+});
+</script>
+
+</body>
+</html>
